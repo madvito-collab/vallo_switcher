@@ -153,14 +153,22 @@ final class KeyboardTap {
         }
         let stroke = KeyStroke(keyCode: keyCode, shift: flags.contains(.maskShift), capsLock: flags.contains(.maskAlphaShift))
         let modified = !flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
-        if store.debugMode { ContextGuard.dumpFocusedElement() }
-        let allowed = ContextGuard.allowed(store: store)
-        engine.autoSwitchEnabled = store.autoSwitchEnabled && allowed.autoSwitch
         // типографика и опечатки на лету — один конвейер; работает, если включено хоть что-то
         let options = LiveOptions(typography: store.typographyLiveEnabled, typos: store.typoLiveEnabled ? typos : nil,
                                   yo: store.yoEnabled ? yo : nil, emoji: store.emojiBrackets)
-        let liveAllowed = (options.typography || options.typos != nil || options.yo != nil || options.emoji != nil)
-            && allowed.typography
+        let started = DispatchTime.now()
+        let liveEnabled = options.typography || options.typos != nil || options.yo != nil || options.emoji != nil
+        let allowed = ContextGuard.allowed(store: store, liveEnabled: !modified && liveEnabled)
+        let contextElapsed = (DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
+        engine.autoSwitchEnabled = allowed.autoSwitch
+        let liveAllowed = allowed.typography
+        defer {
+            let elapsed = (DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
+            if elapsed >= 20 {
+                let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+                log.debug("slow key processing: \(elapsed) ms (context: \(contextElapsed) ms), app: \(app)")
+            }
+        }
         // ⌥⌫, ⌘⌫ и прочие сочетания меняют текст непредсказуемо — память типографики больше не верна
         if modified || !liveAllowed { live.reset() }
 
@@ -295,7 +303,7 @@ final class KeyboardTap {
     /// Действие сейчас доступно: иначе сочетание не глотаем, пусть дойдёт до приложения.
     private func canFire(_ trigger: Trigger) -> Bool {
         guard !ContextGuard.secureInputActive else { return false }
-        return trigger == .convert || store.typographyHotkeyEnabled
+        return trigger == .convert || (store.typographyHotkeyEnabled && !ContextGuard.spotlightIsFrontmost)
     }
 
     private func fire(_ trigger: Trigger) {
@@ -308,7 +316,8 @@ final class KeyboardTap {
     /// Причесать выделенный текст.
     /// Двойной правый Shift по выделенному: опечатки → «ё» → запятые (если модель скачана) → типографика.
     private func typographySelection() {
-        guard store.typographyHotkeyEnabled, !ContextGuard.secureInputActive else { return }
+        guard store.typographyHotkeyEnabled, !ContextGuard.secureInputActive, !ContextGuard.spotlightIsFrontmost else { return }
+        if let element = ContextGuard.focusedElement(), ContextGuard.belongsToSpotlight(element) { return }
         // Фигма, выделены слои (не редактируется текст) — тексты слоёв через плагин Vallo
         if NSWorkspace.shared.frontmostApplication?.bundleIdentifier == FigmaLauncher.figmaBundleID,
            store.figmaPluginSeen, figma != nil, !ContextGuard.focusIsEditableText() {

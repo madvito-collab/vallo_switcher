@@ -1,3 +1,5 @@
+using System.Windows.Automation;
+using System.Windows.Automation.Text;
 using System.Collections.Concurrent;
 using Vallo.Core;
 using static Vallo.App.Native;
@@ -65,6 +67,7 @@ sealed class SwitcherService : IHookSink, IDisposable
     volatile Action<Hotkey.Combo?>? recorder;
     /// Типографика, опечатки, «ё» и смайлики на лету — память последних символов на экране. Только под `gate`.
     readonly LiveTypographer live = new();
+    Task<string?>? caretProbe;
     /// Опечатки и «ё»; null — словари не открылись (свитчер работает и без них). «Не исправлять слова» — в `typos.Ignored`.
     readonly TypoCorrector? typos;
     readonly Yoficator? yo;
@@ -384,6 +387,8 @@ sealed class SwitcherService : IHookSink, IDisposable
             live.Reset();
             return null;
         }
+        if ((ch is "\"" or "'") && options.Typography && live.NeedsLeftChar && ReadLeftOfCaret() is { } left)
+            live.SeedLeft(left);
         if (live.Typed(ch, engine.CurrentLanguage, options) is not { } edit) return null;
         // длина текста изменилась (… вместо ...) — память свитчера больше не совпадает с экраном
         if (live.LastEditChangedLength) engine.Reset();
@@ -391,6 +396,35 @@ sealed class SwitcherService : IHookSink, IDisposable
         if (ch == "\r" && edit.Insert.EndsWith('\r'))
             return [new EngineAction.Delete(edit.Delete), new EngineAction.Insert(edit.Insert[..^1]), new EngineAction.PressKey((ushort)VK_RETURN)];
         return [new EngineAction.Delete(edit.Delete), new EngineAction.Insert(edit.Insert)];
+    }
+
+    string? ReadLeftOfCaret()
+    {
+        // UI Automation обращается к другому приложению. Не даём ему удержать перехват
+        // и не запускаем новые запросы, пока старый провайдер не ответил.
+        if (caretProbe is { IsCompleted: false }) return null;
+        caretProbe = Task.Run(() =>
+        {
+            try
+            {
+                var focused = AutomationElement.FocusedElement;
+                if (focused is null || focused.Current.IsPassword ||
+                    !focused.TryGetCurrentPattern(TextPattern.Pattern, out var pattern)) return null;
+                var ranges = ((TextPattern)pattern).GetSelection();
+                if (ranges is not { Length: 1 }) return null;
+                var range = ranges[0];
+                if (range.CompareEndpoints(TextPatternRangeEndpoint.Start, range, TextPatternRangeEndpoint.End) != 0)
+                    return null;
+                var moved = range.MoveEndpointByUnit(TextPatternRangeEndpoint.Start, TextUnit.Character, -1);
+                return moved == 0 ? "\n" : TextElements.Split(range.GetText(-1)).LastOrDefault();
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException
+                or ElementNotAvailableException or UnauthorizedAccessException)
+            {
+                return null;
+            }
+        });
+        return caretProbe.Wait(25) ? caretProbe.Result : null;
     }
 
     public void OnMouseDown()
@@ -410,7 +444,11 @@ sealed class SwitcherService : IHookSink, IDisposable
         poke.Set(); // раскладка в новом окне может быть другой
     }
 
-    public void OnFocusChanged() => guard.Invalidate();
+    public void OnFocusChanged()
+    {
+        lock (gate) live.Reset();
+        guard.Invalidate();
+    }
 
     /// Настройки поменяли в окне: слова «Не переключать» — сразу, сочетание — на потоке перехвата.
     public void SettingsChanged()
@@ -724,12 +762,13 @@ sealed class SwitcherService : IHookSink, IDisposable
     {
         var text = selection.Copy();
         if (text is null) { Log.Write("Ctrl+C: выделения нет"); return true; }
+        // Как на Маке: язык кавычек берём из выделения, а без букв используем русский.
+        const Language hint = Language.Ru;
         // модель скачана — думает в фоне (до 3 с), исполнитель не держим: набор идёт дальше без задержек
         if (commas is { IsInstalled: true } && typos is not null)
         {
             var generation = Volatile.Read(ref inputGeneration);
             var settings = store.Current;
-            var hint = engine.CurrentLanguage;
             selectionBusy = true;
             _ = Task.Run(async () =>
             {
@@ -745,7 +784,7 @@ sealed class SwitcherService : IHookSink, IDisposable
             return true;
         }
         // опечатки по выделенному — всегда (переключатель «Опечатки» — про набор на лету), «ё» — по своему переключателю
-        var formatted = SelectionCorrector.Fix(text, typos, store.Current.YoLive ? yo : null, engine.CurrentLanguage);
+        var formatted = SelectionCorrector.Fix(text, typos, store.Current.YoLive ? yo : null, hint);
         Log.Write(() => $"исправление выделенного: {TextElements.Count(text)} → {TextElements.Count(formatted)} chars");
         if (formatted == text)
         {

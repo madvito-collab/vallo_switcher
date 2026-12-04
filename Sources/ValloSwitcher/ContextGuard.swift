@@ -4,42 +4,39 @@ import Carbon
 
 /// «Охранник»: можно ли сейчас автопереключать.
 enum ContextGuard {
-    /// Типы полей на сайтах, где автопереключение мешает.
-    static let blockedInputTypes: Set<String> = ["password", "email", "tel", "url"]
-
     /// Мак закрыл клавиатуру от всех программ (активно поле пароля где-то в системе).
     static var secureInputActive: Bool { IsSecureEventInputEnabled() }
 
-    /// Оба решения за одно обращение к Accessibility (на каждое нажатие — не дважды).
-    static func allowed(store: SettingsStore) -> (autoSwitch: Bool, typography: Bool) {
+    static var spotlightIsFrontmost: Bool {
+        NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "com.apple.Spotlight"
+    }
+
+    /// Проверяем поле один раз для всех правок на лету.
+    static func allowed(store: SettingsStore, liveEnabled: Bool) -> (autoSwitch: Bool, typography: Bool) {
         let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
-        let autoApp = !store.excludedBundleIDs.contains(id)
-        let typoApp = !store.typographyExcludedBundleIDs.contains(id) && !id.hasPrefix("com.jetbrains.")
-        guard autoApp || typoApp else { return (false, false) }
-        let field = fieldAllowed()
-        return (autoApp && field, typoApp && field)
+        let autoApp = store.autoSwitchEnabled && !store.excludedBundleIDs.contains(id)
+        let typoApp = liveEnabled && id != "com.apple.Spotlight"
+            && !store.typographyExcludedBundleIDs.contains(id) && !id.hasPrefix("com.jetbrains.")
+        guard (autoApp || typoApp), !secureInputActive else { return (false, false) }
+        guard let element = focusedElement() else { return (autoApp, typoApp) }
+        guard fieldAllowed(element) else { return (false, false) }
+        return (autoApp, typoApp && !belongsToSpotlight(element))
     }
 
-    static func autoSwitchAllowed(store: SettingsStore) -> Bool {
-        if let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-           store.excludedBundleIDs.contains(id) { return false }
-        return fieldAllowed()
+    static func belongsToSpotlight(_ element: AXUIElement) -> Bool {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(element, &pid) == .success else { return false }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.Spotlight"
     }
 
-    /// Типографика на лету: свои исключения (и все редакторы JetBrains), плюс те же поля, что у свитчера.
-    static func typographyAllowed(store: SettingsStore) -> Bool {
-        if let id = NSWorkspace.shared.frontmostApplication?.bundleIdentifier,
-           store.typographyExcludedBundleIDs.contains(id) || id.hasPrefix("com.jetbrains.") { return false }
-        return fieldAllowed()
-    }
-
-    /// Не пароль, не e-mail, не телефон, не ссылка, клавиатура не закрыта Маком.
-    private static func fieldAllowed() -> Bool {
-        if secureInputActive { return false }
-        guard let element = focusedElement() else { return true }
-        if string(element, kAXSubroleAttribute) == kAXSecureTextFieldSubrole { return false }
-        if let type = inputType(of: element), blockedInputTypes.contains(type) { return false }
-        return true
+    private static func fieldAllowed(_ element: AXUIElement) -> Bool {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(
+            element, [kAXSubroleAttribute, kAXRoleDescriptionAttribute] as CFArray, [], &values
+        ) == .success, let attributes = values as? [Any], attributes.count == 2 else { return true }
+        if (attributes[0] as? String) == kAXSecureTextFieldSubrole { return false }
+        guard let description = (attributes[1] as? String)?.lowercased() else { return true }
+        return !["mail", "почт", "телефон", "phone", "url", "парол", "password"].contains(where: description.contains)
     }
 
     /// Поле, где сейчас курсор. Chrome не отвечает на вопрос, заданный всей системе, —
@@ -61,17 +58,6 @@ enum ContextGuard {
         let element = focused as! AXUIElement
         AXUIElementSetMessagingTimeout(element, axTimeout)
         return element
-    }
-
-    /// Тип поля на сайте. Отдельного атрибута браузеры не дают (разведка Task 9), но пишут тип
-    /// в описание поля на языке системы: «поле e-mail» (Safari), «электронная почта» (Chrome), «поле номера телефона», «Поле URL».
-    private static func inputType(of element: AXUIElement) -> String? {
-        guard let description = string(element, kAXRoleDescriptionAttribute)?.lowercased() else { return nil }
-        if description.contains("mail") || description.contains("почт") { return "email" }
-        if description.contains("телефон") || description.contains("phone") { return "tel" }
-        if description.contains("url") { return "url" }
-        if description.contains("парол") || description.contains("password") { return "password" }
-        return nil
     }
 
     private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
@@ -127,24 +113,4 @@ enum ContextGuard {
         return settable.boolValue
     }
 
-    /// Разведка: все атрибуты фокусного поля в журнал (только в режиме отладки).
-    static func dumpFocusedElement() {
-        guard let element = focusedElement() else {
-            log.debug("AX focused: none (\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"))")
-            return
-        }
-        var names: CFArray?
-        AXUIElementCopyAttributeNames(element, &names)
-        let list = (names as? [String]) ?? []
-        let values = list.map { name -> String in
-            var v: CFTypeRef?
-            AXUIElementCopyAttributeValue(element, name as CFString, &v)
-            // содержимое поля (набранный текст) в журнал не пишем
-            if name == kAXValueAttribute || name == kAXSelectedTextAttribute { return name }
-            if let s = v as? String { return "\(name)=\(s.prefix(40))" }
-            if let a = v as? [Any] { return "\(name)=[\(a.prefix(5).map { "\($0)" }.joined(separator: ","))]" }
-            return name
-        }
-        log.debug("AX focused: \(values.joined(separator: " | "))")
-    }
 }

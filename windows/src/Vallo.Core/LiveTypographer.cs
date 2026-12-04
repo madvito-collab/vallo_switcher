@@ -112,6 +112,17 @@ public sealed class LiveTypographer
         LastEditChangedLength = false;
     }
 
+    public bool NeedsLeftChar => context.Count == 0 && leftUnknown;
+
+    /// Символ из поля перед курсором нужен кавычке, но сам не подлежит правке.
+    public void SeedLeft(string ch)
+    {
+        if (!NeedsLeftChar) return;
+        context = [ch];
+        frozen = 1;
+        startsMidWord = IsLetter(ch);
+    }
+
     void SetContext(List<string> chars)
     {
         var extra = Math.Max(0, chars.Count - ContextLimit);

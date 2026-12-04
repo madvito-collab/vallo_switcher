@@ -10,6 +10,33 @@ public class LiveTypographerTests
     static List<TypoEdit?> TypeAll(LiveTypographer live, string text) =>
         TextElements.Split(text).Select(c => live.Typed(c, Language.Ru, All)).ToList();
 
+    [Theory]
+    [InlineData(" ", Language.Ru, "«")]
+    [InlineData("о", Language.Ru, "»")]
+    [InlineData("\n", Language.Ru, "«")]
+    [InlineData(" ", Language.En, "“")]
+    [InlineData("d", Language.En, "”")]
+    [InlineData("о", Language.En, "»")]
+    [InlineData("d", Language.Ru, "”")]
+    public void QuoteAfterMovingCaretUsesTextOnTheLeft(string left, Language hint, string expected)
+    {
+        var live = new LiveTypographer();
+        Assert.True(live.NeedsLeftChar);
+        live.SeedLeft(left);
+        Assert.Equal(new TypoEdit(0, expected), live.Typed("\"", hint, All));
+        Assert.False(live.NeedsLeftChar);
+    }
+
+    [Fact]
+    public void ApostropheAfterMovingCaretUsesTextOnBothSides()
+    {
+        var live = new LiveTypographer();
+        live.SeedLeft("n");
+        Assert.Null(live.Typed("'", Language.En, All));
+        Assert.Equal(new TypoEdit(1, "’t"), live.Typed("t", Language.En, All));
+        Assert.Equal(new TypoEdit(2, "'t"), live.Backspace());
+    }
+
     [Fact]
     public void RubleAfterLayoutFix()
     {
