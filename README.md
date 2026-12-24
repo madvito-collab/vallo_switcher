@@ -37,6 +37,14 @@
   <img src="docs/images/settings-correct.png" width="720" alt="Настройки: исправления">
 </p>
 
+## Как набрать «ёлочки»?
+
+[![Плакат Vallo Switcher с сочетаниями клавиш и примерами набора](docs/Vallo-Switcher-Poster.png)](docs/Vallo-Switcher-Poster.pdf)
+
+[Скачать плакат для печати на А3 или А4 (PDF)](https://raw.githubusercontent.com/madvito-collab/vallo_switcher/main/docs/Vallo-Switcher-Poster.pdf)
+
+Средняя точка по двум точкам и пробелу появится в следующем обновлении.
+
 ## Установка на Мак
 
 Нужна macOS 14 или новее и раскладки «Русская» (или «Русская — ПК») и «ABC» / «U.S.».
