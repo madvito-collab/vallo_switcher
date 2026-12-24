@@ -47,12 +47,13 @@ public class FigmaBridgeTests
     [Fact]
     public async Task FreshPluginGetsPressAndLayersGetResult()
     {
-        var (bridge, _) = Start();
+        var (bridge, controller) = Start();
         using var _b = bridge;
         using var ws = await Connect(bridge.Port);
         await Send(ws, """{"type":"hello","version":1,"file":"Лендинг","fresh":true}""");
         var press = Assert.IsType<FigmaMessage.Press>(await Receive(ws));
         Assert.Contains("Лендинг", bridge.ConnectedFiles);
+        Assert.Equal(1, controller.FreshConnections);
         await Send(ws, $$"""{"type":"mode","id":{{press.Id}},"mode":"layers","skipped":2,"texts":[{"id":"1:2","text":"помоему еще - да"},{"id":"1:3","text":"Да"}]}""");
         var result = Assert.IsType<FigmaMessage.Result>(await Receive(ws));
         Assert.Equal(press.Id, result.Id);
@@ -73,6 +74,7 @@ public class FigmaBridgeTests
         await Send(ws, """{"type":"hello","version":1,"file":"Файл"}""");
         for (var i = 0; i < 50 && !bridge.ConnectedFiles.Contains("Файл"); i++) await Task.Delay(20);
         // переподключился сам — работы не ждёт; работу даёт нажатие
+        Assert.Equal(0, controller.FreshConnections);
         Assert.True(controller.SendPress("Файл"));
         var press = Assert.IsType<FigmaMessage.Press>(await Receive(ws));
         await Send(ws, $$"""{"type":"mode","id":{{press.Id}},"mode":"text"}""");

@@ -106,6 +106,10 @@ enum ContextGuard {
     /// значит, это редактирование текста, а не выделенные слои.
     static func focusIsEditableText() -> Bool {
         guard let element = focusedElement() else { return false }
+        return isEditableText(element)
+    }
+
+    static func isEditableText(_ element: AXUIElement) -> Bool {
         let role = string(element, kAXRoleAttribute)
         guard role == kAXTextFieldRole || role == kAXTextAreaRole || role == kAXComboBoxRole else { return false }
         var settable: DarwinBoolean = false

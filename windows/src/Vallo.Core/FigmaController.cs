@@ -9,6 +9,7 @@ public sealed class FigmaController
     readonly FigmaBatch batch;
     readonly object gate = new();
     int pressId;
+    int freshConnections;
     /// Только что запущенный плагин, пришедший, пока шёл другой пакет.
     string? queuedFile;
 
@@ -25,6 +26,7 @@ public sealed class FigmaController
     }
 
     public bool IsRunning => batch.IsRunning;
+    public int FreshConnections => Volatile.Read(ref freshConnections);
 
     /// Нажатие для плагина файла. false — плагин этого файла не на связи.
     public bool SendPress(string file)
@@ -39,6 +41,7 @@ public sealed class FigmaController
         // плагин только что запущен (нами по сочетанию или человеком из меню) — сразу за работу
         if (message is FigmaMessage.Hello { Fresh: true })
         {
+            Interlocked.Increment(ref freshConnections);
             // свитчер занят другим пакетом — этот файл обслужим следом (плагин ждёт и пишет «занят», а не «не запущен»)
             if (batch.IsRunning) { lock (gate) queuedFile = file; }
             else SendPress(file);

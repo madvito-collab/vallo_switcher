@@ -65,13 +65,19 @@ static class Program
             Spelling = () => Volatile.Read(ref switcher)?.FigmaSpelling,
             TextMode = () => Volatile.Read(ref switcher)?.FixSelectionFromFigma(),
         };
+        figma.OnHello = () =>
+        {
+            if (!store.Current.FigmaPluginSeen) store.Update(s => s with { FigmaPluginSeen = true });
+        };
         figma.Start();
         var starting = Task.Run(() =>
         {
             var problem = StartProblem.Unknown;
             try
             {
-                var started = SwitcherService.Start(store, commas, out problem);
+                var started = SwitcherService.Start(store, commas, figma, figmaController,
+                    () => tray.Post(() => tray.Notify("Vallo Switcher",
+                        "Откройте плагин в Фигме через Plugins → Vallo Typograph.", false)), out problem);
                 if (started is not null) started.TypoWordsChanged = () => tray.Post(settings.Refresh);
                 Volatile.Write(ref switcher, started);
             }

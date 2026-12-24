@@ -38,6 +38,17 @@ public class LiveTypographerTests
     }
 
     [Fact]
+    public void MiddleDotOnSpaceAndUndo()
+    {
+        var live = new LiveTypographer();
+        var edits = TypeAll(live, "Москва .. ");
+        Assert.All(edits.SkipLast(1), edit => Assert.Null(edit));
+        Assert.Equal(new TypoEdit(2, "· "), edits[^1]);
+        Assert.Equal(new TypoEdit(2, ".. "), live.Backspace());
+        Assert.Null(live.Typed("а", Language.Ru, All));
+    }
+
+    [Fact]
     public void RubleAfterLayoutFix()
     {
         // «850he,» + пробел: свитчер заменил «he, » на «руб » — типографика должна увидеть рубли

@@ -22,6 +22,7 @@ public sealed record AppSettings
     public Hotkey HotkeyConvert { get; init; } = Hotkey.DefaultConvert;
     public bool DebugMode { get; init; }
     public bool FirstRunDone { get; init; }
+    public bool FigmaPluginSeen { get; init; }
     /// Типографика на лету (тире, кавычки, неразрывные пробелы, телефоны, разряды).
     public bool TypographyLive { get; init; } = true;
     /// Опечатки на лету: «првет» → «привет» (как на Маке).

@@ -7,6 +7,15 @@ import Testing
         text.map { live.typed($0) }
     }
 
+    @Test func middleDotOnSpaceAndUndo() {
+        var live = LiveTypographer()
+        let edits = typeAll("Москва .. ", &live)
+        #expect(edits.dropLast().allSatisfy { $0 == nil })
+        #expect(edits.last == TypoEdit(delete: 2, insert: "· "))
+        #expect(live.backspace() == TypoEdit(delete: 2, insert: ".. "))
+        #expect(live.typed("а") == nil)
+    }
+
     @Test func dashOnSpace() {
         var live = LiveTypographer()
         live.reset(knownLineStart: true)

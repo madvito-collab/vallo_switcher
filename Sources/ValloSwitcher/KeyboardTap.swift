@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import CoreGraphics
 import ValloCore
 
@@ -25,6 +26,8 @@ final class KeyboardTap {
     /// Какие модификаторы (по keyCode) сейчас зажаты.
     private var modifiersDown: Set<Int64> = []
     private var live = LiveTypographer()
+    /// Shift+I может оказаться сочетанием даже если AX ещё показывает старое текстовое поле.
+    private var figmaPickerPreviousFocus: AXUIElement?
     /// Растёт на каждое нажатие и клик — чтобы понять, что человек что-то делал, пока мы ждали модель.
     private var inputGeneration = 0
     /// Исправлятор опечаток; «Мои слова» обновляются снаружи.
@@ -87,6 +90,7 @@ final class KeyboardTap {
             log.debug("app activated → reset")
             self?.engine.reset()
             self?.live.reset()
+            self?.figmaPickerPreviousFocus = nil
             // Chrome и Electron отдают поля через Accessibility, только если попросить, — просим сразу,
             // иначе охранник не видит, что курсор в поле e-mail или телефона
             SelectionReader.enableAccessibilityInFrontApp()
@@ -105,6 +109,7 @@ final class KeyboardTap {
         tap = nil
         runLoopSource = nil
         engine.reset()
+        figmaPickerPreviousFocus = nil
         log.debug("tap stopped")
     }
 
@@ -114,6 +119,7 @@ final class KeyboardTap {
             // пока тап был выключен, мы не видели клавиш — память набора врёт
             engine.reset()
             live.reset()
+            figmaPickerPreviousFocus = nil
             otherInput()
             return Unmanaged.passUnretained(event)
         }
@@ -139,6 +145,7 @@ final class KeyboardTap {
             otherInput()
             engine.reset()
             live.reset()
+            figmaPickerPreviousFocus = nil
         }
         return Unmanaged.passUnretained(event)
     }
@@ -147,12 +154,35 @@ final class KeyboardTap {
         otherInput()
         let flags = event.flags
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
+        // Между Shift+I и первой буквой поиска поле могло смениться внутри того же окна.
+        if let previous = figmaPickerPreviousFocus {
+            figmaPickerPreviousFocus = nil
+            let sameField = ContextGuard.focusedElement().map { CFEqual(previous, $0) } ?? false
+            if !sameField {
+                engine.reset()
+                live.reset()
+            }
+        }
         if let trigger = combo(keyCode: keyCode, flags: flags), canFire(trigger) {
             DispatchQueue.main.async { [self] in fire(trigger) }
             return nil
         }
         let stroke = KeyStroke(keyCode: keyCode, shift: flags.contains(.maskShift), capsLock: flags.contains(.maskAlphaShift))
         let modified = !flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
+        // Shift+I на холсте Фигмы открывает поиск компонентов, но не печатает I/Ш.
+        // Если запомнить эту клавишу, при исправлении первого слова сотрём лишний символ
+        // и можем закрыть сам поиск (Backspace в пустом поле).
+        if keyCode == UInt16(kVK_ANSI_I), stroke.shift, !modified,
+           NSWorkspace.shared.frontmostApplication?.bundleIdentifier == FigmaLauncher.figmaBundleID {
+            if let focused = ContextGuard.focusedElement(), ContextGuard.isEditableText(focused) {
+                figmaPickerPreviousFocus = focused
+            } else {
+                engine.reset()
+                live.reset()
+                log.debug("figma: asset picker shortcut → reset")
+                return Unmanaged.passUnretained(event)
+            }
+        }
         // типографика и опечатки на лету — один конвейер; работает, если включено хоть что-то
         let options = LiveOptions(typography: store.typographyLiveEnabled, typos: store.typoLiveEnabled ? typos : nil,
                                   yo: store.yoEnabled ? yo : nil, emoji: store.emojiBrackets)

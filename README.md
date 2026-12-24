@@ -5,7 +5,7 @@
 <p align="center">Забыли переключить раскладку — свитчер исправит сам<br>
 Бесплатно, без рекламы, с открытым кодом</p>
 
-<p align="center"><b><a href="https://github.com/madvito-collab/vallo_switcher/releases/latest">⬇ Скачать для macOS</a></b> · <b><a href="https://github.com/madvito-collab/vallo_switcher/releases/download/win-v0.6.1/ValloSwitcher-win-Setup.exe">⬇ Скачать для Windows</a></b></p>
+<p align="center"><b><a href="https://github.com/madvito-collab/vallo_switcher/releases/latest">⬇ Скачать для macOS</a></b> · <b><a href="https://github.com/madvito-collab/vallo_switcher/releases/download/win-v0.6.2/ValloSwitcher-win-Setup.exe">⬇ Скачать для Windows</a></b></p>
 
 ---
 
@@ -43,7 +43,7 @@
 
 [Скачать плакат для печати на А3 или А4 (PDF)](https://raw.githubusercontent.com/madvito-collab/vallo_switcher/main/docs/Vallo-Switcher-Poster.pdf)
 
-Средняя точка по двум точкам и пробелу появится в следующем обновлении.
+Чтобы поставить среднюю точку, наберите две точки и пробел. Получится «Москва · 12:00».
 
 ## Установка на Мак
 
@@ -76,9 +76,9 @@ xattr -dr com.apple.quarantine "/Applications/Vallo Switcher.app"
 
 ## Установка на Windows
 
-Версия для Windows умеет то же, что на Маке: переключать раскладку, исправлять опечатки, ставить «ё» и запятые, расставлять типографику, оформлять телефоны и числа, превращать скобки в смайлики. В Windows плагин для Фигмы запускается вручную. На Маке его можно вызвать двойным нажатием правого Shift.
+Версия для Windows умеет то же, что на Маке: переключать раскладку, исправлять опечатки, ставить «ё» и запятые, расставлять типографику, оформлять телефоны и числа, превращать скобки в смайлики. В настольной Фигме на Windows один раз запустите Vallo Typograph вручную. Дальше выделяйте фреймы и дважды нажимайте правый Shift.
 
-1. [Скачайте](https://github.com/madvito-collab/vallo_switcher/releases/download/win-v0.6.1/ValloSwitcher-win-Setup.exe) `ValloSwitcher-win-Setup.exe` и запустите.
+1. [Скачайте](https://github.com/madvito-collab/vallo_switcher/releases/download/win-v0.6.2/ValloSwitcher-win-Setup.exe) `ValloSwitcher-win-Setup.exe` и запустите.
 2. Windows может предупредить, что программа незнакомая: нажмите **«Подробнее» → «Выполнить в любом случае»**. Так нужно один раз.
 
 Готово: в трее у часов появится значок «ё». Свитчер запускается вместе с Windows и обновляется сам. Удалить его можно в «Параметры → Приложения».
@@ -101,7 +101,7 @@ xattr -dr com.apple.quarantine "/Applications/Vallo Switcher.app"
 Пока только русский и английский. Остальные раскладки свитчер не трогает.
 
 **А что умеет версия для Windows?**
-То же, что на Маке: раскладка, опечатки, «ё», запятые, типографика, телефоны и числа, смайлики из скобок. В Windows плагин для Фигмы запускается вручную. На Маке его можно вызвать двойным нажатием правого Shift.
+То же, что на Маке: раскладка, опечатки, «ё», запятые, типографика, телефоны и числа, смайлики из скобок. В настольной Фигме на Windows один раз запустите Vallo Typograph вручную. Дальше выделяйте фреймы и дважды нажимайте правый Shift.
 
 ## Нашли ошибку или есть идея?
 
